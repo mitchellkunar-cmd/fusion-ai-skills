@@ -1,0 +1,380 @@
+{
+ "_comment": "Canonical error-signature catalog for Fusion Load Entity collection logs. Keyed on the ERROR TEXT message, NOT the entity, because Fusion reuses messages across entities. diagnose.py matches each log error's message (normalized: lowercased, non-alphanumerics stripped) against 'match_norm'. Parametric signatures capture a variable via 'capture' (regex on the de-wrapped original message). New verified signatures are appended here by the research escalation (auto-cache) with source + date_added. confidence: 'catalog' = curated/observed; 'researched+verified' = added by escalation and cross-checked.",
+ "signatures": [
+  {
+   "id": "item-not-collected",
+   "template": "The inventory item ID derivation couldn't be completed because the item isn't collected.",
+   "match_norm": "itemidderivationcouldntbecompletedbecausetheitemisntcollected",
+   "meaning": "Planning could not resolve the item on this record because the item was not collected/enabled in the referenced organization.",
+   "root_causes": [
+    "Item not assigned to that inventory org in Product Information Management (PIM).",
+    "Item assigned but not enabled for planning.",
+    "The org (or the Items/Organizations entities) is not in the Collect Planning Data scope, so item-org assignments were never collected."
+   ],
+   "fix": [
+    "Assign / planning-enable the item in the flagged org in PIM.",
+    "Confirm the org and the Items + Organizations entities are in the collection scope.",
+    "Re-collect Organizations + Items first, then re-run the failing entity (or a net-change run)."
+   ],
+   "fixable_object": "item + ORGANIZATION_CODE (from the record's key columns)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "PURCHASE_ORDERS",
+    "UOM_CONVERSIONS"
+   ]
+  },
+  {
+   "id": "itemname-org-invalid",
+   "template": "The combination of values of the attributes ITEM_NAME and ORGANIZATION_CODE is invalid.",
+   "match_norm": "combinationofvaluesoftheattributesitemnameandorganizationcodeisinvalid",
+   "meaning": "The item is not a valid, collected, planning-enabled item in the RECEIVING org shown on the record.",
+   "root_causes": [
+    "Item not assigned to that inventory org in PIM.",
+    "Item assigned but not enabled for planning.",
+    "The org is not in the collection scope (suspect this when one org has a large, stable error count across runs)."
+   ],
+   "fix": [
+    "Assign / planning-enable the item in the flagged (receiving) org in PIM.",
+    "Confirm org + Items/Organizations entities are in the collection scope.",
+    "Re-collect Organizations + Items, then re-run the entity."
+   ],
+   "fixable_object": "item + ORGANIZATION_CODE (receiving org shown)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "TRANSFER_ORDERS"
+   ]
+  },
+  {
+   "id": "itemname-fromorg-invalid",
+   "template": "The combination of values of the attributes ITEM_NAME and FROM_ORGANIZATION_CODE is invalid.",
+   "match_norm": "combinationofvaluesoftheattributesitemnameandfromorganizationcodeisinvalid",
+   "meaning": "The item is not valid/collected in the SOURCE (shipping) org. The source org is NOT displayed in the log — it is only in the source CSV. Resolve via source-file enrichment.",
+   "root_causes": [
+    "Item not assigned/enabled in the source (FROM) org in PIM.",
+    "Source org not in collection scope."
+   ],
+   "fix": [
+    "Join the log to the transfer-order source CSV to reveal FROM_ORGANIZATION_CODE (the true culprit org).",
+    "Assign / planning-enable the item in that source org.",
+    "Re-collect Organizations + Items, then re-run Transfer Orders."
+   ],
+   "fixable_object": "item + FROM_ORGANIZATION_CODE (source org — only visible via source CSV)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "TRANSFER_ORDERS"
+   ]
+  },
+  {
+   "id": "missing-attribute-value",
+   "template": "You must provide a valid value for the {ATTR} attribute.",
+   "match_norm": "mustprovideavalidvalueforthe",
+   "capture": "provide a valid value for the (.+?) attribute",
+   "meaning": "A required attribute {ATTR} is missing or invalid on the record, so it was rejected. The specific attribute names the field to fix.",
+   "root_causes": [
+    "The named attribute is blank or holds a value that does not resolve against collected reference data.",
+    "For UOM_CODE/UNIT_OF_MEASURE: the code is present but case-mismatched (Fusion UOM codes are case-sensitive — lowercase '9l' does not match defined '9L').",
+    "For SOURCING_RULE_NAME on ASSIGNMENTS: the referenced sourcing rule does not exist / failed to collect (often tied to a broken SOURCE_ORGS rule).",
+    "For a WIP Supply record attribute: the parent supply (e.g., work order) did not collect, so the dependent record has nothing to bind to."
+   ],
+   "fix": [
+    "Populate/correct the named attribute in the source data or master setup.",
+    "For UOM: correct the code's case to match the defined UOM.",
+    "For a reference attribute (sourcing rule, etc.): fix/collect the referenced object first, then re-collect.",
+    "Re-run the entity after the reference data is corrected."
+   ],
+   "fixable_object": "the named {ATTR} on the record (+ the record's key columns)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "WIP_COMP_DEMANDS",
+    "ASSIGNMENTS",
+    "UOM_CONVERSIONS"
+   ]
+  },
+  {
+   "id": "catset-item-dup-category",
+   "template": "The combination of values CATEGORY_SET_NAME-ITEM_NAME already exists in ODS for a different Category.",
+   "match_norm": "alreadyexistsinodsforadifferentcategory",
+   "meaning": "The item is already assigned to a DIFFERENT category within the same category set. A single-assignment category set allows only one category per item.",
+   "root_causes": [
+    "Duplicate/conflicting category assignment for the item in a single-assignment category set.",
+    "The collection is receiving two category rows for the same item+set that disagree."
+   ],
+   "fix": [
+    "Remove the duplicate/conflicting assignment so only one category per item remains in that set.",
+    "If multiple categories are legitimately intended, confirm the category set is configured for multiple assignment.",
+    "Re-run the entity."
+   ],
+   "fixable_object": "ITEM_NAME + CATEGORY_SET_NAME (remove the conflicting CATEGORY_NAME)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "ITEM_CATSET_CAT_ASSIGNMENT"
+   ]
+  },
+  {
+   "id": "dup-key-record",
+   "template": "A record already exists with the same combination of values for the key attributes {KEYS}.",
+   "match_norm": "arecordalreadyexistswiththesamecombinationofvaluesforthekeyattributes",
+   "capture": "key attributes (.+?)\\.?$",
+   "meaning": "The collection received more than one record that resolves to the same key (the attributes named in the message) — a duplicate.",
+   "root_causes": [
+    "Duplicated or overlapping definition for the same key (e.g., two work definitions / alternate BOM designators for the same assembly + org).",
+    "Source extract contains the same key twice.",
+    "A primary and an alternate collapsing to the same key."
+   ],
+   "fix": [
+    "Identify the duplicate for the named key attributes and remove or re-designate it so each key is unique.",
+    "For BOMS: review the work definitions / alternate BOM designators for the flagged assemblies in the org.",
+    "Re-run the entity."
+   ],
+   "fixable_object": "the key attributes named in the message (e.g., ASSEMBLY_NAME + ORGANIZATION_CODE)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "BOMS"
+   ]
+  },
+  {
+   "id": "sourceorg-selfref",
+   "template": "Because the value of source type is 1, the values of the attributes ORGANIZATION_CODE and SOURCE_ORGANIZATION_CODE cannot be the same.",
+   "match_norm": "organizationcodeandsourceorganizationcodecannotbethesame",
+   "meaning": "A transfer sourcing rule (source type 1 = transfer) points an org to itself — source org equals destination org, which is invalid.",
+   "root_causes": [
+    "Sourcing rule defined with the same org as both the receiving org and the SOURCE_ORGANIZATION_CODE."
+   ],
+   "fix": [
+    "Correct the sourcing rule so SOURCE_ORGANIZATION_CODE differs from ORGANIZATION_CODE (or change the source type).",
+    "Re-collect sourcing rules / assignments after the fix."
+   ],
+   "fixable_object": "the sourcing rule (SOURCING_RULE_NAME) for the org",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "SOURCE_ORGS"
+   ]
+  },
+  {
+   "id": "warn-shipment-na-9400",
+   "template": "The SHIPMENT_HEADER_NUM/SHIPMENT_LINE_NUM/RECEIPT_NUM attribute isn't applicable if the value of the FG_ORDER_TYPE attribute is 9400.",
+   "match_norm": "isntapplicableifthevalueofthefgordertypeattributeis9400",
+   "meaning": "BENIGN WARNING. Order type 9400 is a transfer/in-transit type; the feed carries shipment/receipt columns that only apply to other types. The record still loaded.",
+   "root_causes": [
+    "Feed carries shipment/receipt columns not applicable to transfer order type 9400."
+   ],
+   "fix": [
+    "Ignore — informational only; the record loaded. Optionally omit the inapplicable columns from the feed to quiet the log."
+   ],
+   "fixable_object": "none (informational)",
+   "confidence": "catalog",
+   "source": "observed",
+   "seen_on": [
+    "TRANSFER_ORDERS"
+   ],
+   "benign": true
+  },
+  {
+   "id": "wo-schedule-after-start",
+   "template": "You must enter a value for the NEW_SCHEDULE_DATE attribute that's after the value provided for the NEW_WIP_START_DATE attribute.",
+   "match_norm": "newscheduledateattributethatsafterthevalueprovidedforthenewwipstartdate",
+   "meaning": "A work order's scheduled (completion) date is on or before its start date - an invalid date range on the work order.",
+   "root_causes": [
+    "Source work order carries NEW_SCHEDULE_DATE <= NEW_WIP_START_DATE (bad/mis-sequenced dates)."
+   ],
+   "fix": [
+    "Correct the work order's start/schedule (completion) dates in the source so the schedule date is after the start date.",
+    "Re-collect the entity."
+   ],
+   "fixable_object": "the work order's NEW_WIP_START_DATE / NEW_SCHEDULE_DATE (source data)",
+   "confidence": "catalog",
+   "source": "observed 2026-08-13 (self-describing source-data validation)",
+   "date_added": "2026-08-13",
+   "seen_on": [
+    "WORK_ORDER_SUPPLIES"
+   ]
+  },
+  {
+   "id": "to-qty-combination-invalid",
+   "template": "The combination of values of the attributes NEW_ORDER_QUANTITY and QTY_COMPLETED is invalid.",
+   "match_norm": "combinationofvaluesoftheattributesneworderquantityandqtycompletedisinvalid",
+   "meaning": "The order quantity and completed quantity on a transfer order are inconsistent (e.g., completed exceeds ordered, or a negative remainder).",
+   "root_causes": [
+    "Source transfer order carries NEW_ORDER_QUANTITY and QTY_COMPLETED values that fail the consistency check."
+   ],
+   "fix": [
+    "Correct the transfer order's order/completed quantities in the source so they are consistent.",
+    "Re-collect Transfer Orders."
+   ],
+   "fixable_object": "the transfer order's NEW_ORDER_QUANTITY / QTY_COMPLETED (source data)",
+   "confidence": "catalog",
+   "source": "observed 2026-08-13 (self-describing source-data validation)",
+   "date_added": "2026-08-13",
+   "seen_on": [
+    "TRANSFER_ORDERS"
+   ]
+  },
+  {
+   "id": "catset-category-duplicate-record",
+   "template": "Duplicate Record - {CATEGORY_SET_NAME} {CATEGORY_NAME}",
+   "match_norm": "duplicaterecord",
+   "meaning": "A category-to-category-set assignment is duplicated: the same CATEGORY_SET_NAME + CATEGORY_NAME combination was received more than once (duplicate row in the feed, or already present in ODS).",
+   "root_causes": [
+    "The source extract contains the same category-set/category assignment row twice.",
+    "The category is already assigned to the category set in ODS and the feed re-sends it as new."
+   ],
+   "fix": [
+    "Remove the duplicate category-to-category-set assignment from the source feed (or the category set), so each CATEGORY_SET_NAME + CATEGORY_NAME appears once.",
+    "Re-collect the entity."
+   ],
+   "fixable_object": "the CATEGORY_SET_NAME + CATEGORY_NAME assignment (remove the duplicate)",
+   "confidence": "catalog",
+   "source": "observed 2026-08-20 (self-describing duplicate-key validation)",
+   "date_added": "2026-08-20",
+   "seen_on": [
+    "CATSET_CATEGORY_ASSIGNMENT"
+   ]
+  },
+  {
+   "id": "wo-end-after-resource-end",
+   "template": "You must enter a value for the WORK_ORDER_END_DATE attribute that's after the value provided for the RESOURCE_END_DATE attribute.",
+   "match_norm": "workorderenddateattributethatsafterthevalueprovidedfortheresourceenddate",
+   "meaning": "A WIP operation's work-order end date is on or before its resource end date - an invalid date range on the work-order operation resource.",
+   "root_causes": [
+    "Source work-order operation carries WORK_ORDER_END_DATE <= RESOURCE_END_DATE."
+   ],
+   "fix": [
+    "Correct the work order's / resource's end dates in the source so the work-order end date is after the resource end date.",
+    "Re-collect the entity."
+   ],
+   "fixable_object": "the work-order operation's WORK_ORDER_END_DATE / RESOURCE_END_DATE (source data)",
+   "confidence": "catalog",
+   "source": "observed 2026-08-24 PROD (self-describing source-data validation)",
+   "date_added": "2026-08-24",
+   "seen_on": [
+    "WIP_OP_RESOURCE"
+   ]
+  },
+  {
+   "id": "blank-attribute-value",
+   "template": "You must enter a value for the {ATTR} attribute.",
+   "match_norm": "mustenteravalueforthe",
+   "capture": "enter a value for the (.+?) attribute",
+   "meaning": "The {ATTR} attribute is BLANK on the record. This is distinct from 'You must provide a valid value for the {ATTR} attribute', which means the attribute holds a value that does not resolve. Check the log column before describing the cause - do not report a field as missing when it has a value.",
+   "root_causes": [
+    "The source feed does not populate the attribute for these records.",
+    "For CATEGORY_NAME: the item reaches the category-set feed with no category assigned.",
+    "For SOURCE_ORGANIZATION_CODE with SOURCE_TYPE 1 (transfer): a transfer-type sourcing rule was created without naming the organization to transfer from.",
+    "For SHIPMENT_HEADER_NUM / SHIPMENT_LINE_NUM on transfer orders: the in-transit shipment reference was not carried through from the source system."
+   ],
+   "fix": "Populate the named attribute at source, or remove the record from the feed if it should not be collected.",
+   "owner": "client-data"
+  },
+  {
+   "id": "dup-default-carrier",
+   "template": "Only one default carrier is allowed for any given combination of origin code and destination code.",
+   "match_norm": "onlyonedefaultcarrierisallowed",
+   "capture": null,
+   "meaning": "More than one inter-org ship method for the same origin/destination pair is flagged as the default. Planning accepts exactly one.",
+   "root_causes": [
+    "Several carrier / mode / service-level rows for the same origin-destination lane carry the default flag.",
+    "A new lane was added without clearing the default on the existing row."
+   ],
+   "fix": "Leave the default flag set on exactly one ship method per origin/destination pair and clear it on the others.",
+   "owner": "client-data",
+   "notes": "INTERORG_SHIPMETHODS counts a rejection once per direction, so the footer error count is typically double the number of printed records. That is not a parse loss."
+  },
+  {
+   "id": "attribute-already-provided",
+   "template": "There's already a value provided for the {ATTR} attribute.",
+   "match_norm": "theresalreadyavalueprovidedforthe",
+   "capture": "already a value provided for the (.+?) attribute",
+   "meaning": "The incoming record would overwrite an attribute that the planning table already holds a value for. The load refuses rather than overwriting.",
+   "root_causes": [
+    "The same logical record is present more than once in the feed with conflicting values.",
+    "For UOM_CODES: a UOM is being redefined with a different code, description or class than the one already collected."
+   ],
+   "fix": "Deduplicate the feed so each key is sent once, or correct the existing definition rather than sending a conflicting one.",
+   "owner": "client-data"
+  },
+  {
+   "id": "global-rule-source-type",
+   "template": "For a global sourcing rule, the source type value {N} is not supported.",
+   "match_norm": "foraglobalsourcingrulethesourcetype",
+   "capture": null,
+   "meaning": "A sourcing rule marked global carries a source type that is not permitted for a global rule.",
+   "root_causes": [
+    "A rule defined as global uses a transfer-from source type that is only valid on a local (organization-specific) rule."
+   ],
+   "fix": "Either change the rule from global to local, or change the source type to one valid for a global rule.",
+   "owner": "client-data"
+  },
+  {
+   "id": "calendar-dates-missing",
+   "template": "The derivation of the attribute NEW_SCHEDULE_DATE is failed as the Calendar Dates are missing.",
+   "match_norm": "calendardatesaremissing",
+   "capture": null,
+   "meaning": "A date could not be derived because the applicable calendar has no dates built over the period the record falls in.",
+   "root_causes": [
+    "The organization's manufacturing / shipping / receiving calendar is not built far enough forward or backward to cover the record's date.",
+    "The organization has no calendar assigned at all."
+   ],
+   "fix": "Extend (build) the calendar over the required horizon in Setup and Maintenance, then re-collect.",
+   "owner": "consultant-config"
+  },
+  {
+   "id": "planning-table-record-exists",
+   "template": "A record already exists in the planning table with the combination of values provided for the attributes {ATTRS}. You cannot overwrite the record.",
+   "match_norm": "arecordalreadyexistsintheplanningtablewiththecombinationofvalues",
+   "capture": "for the attributes (.+?)\\. You cannot overwrite",
+   "meaning": "The feed sends a key that the planning tables already hold. The load refuses to overwrite it.",
+   "root_causes": [
+    "The same key is present more than once in the feed.",
+    "A definition is being changed by re-sending it rather than by correcting the existing record."
+   ],
+   "fix": "Deduplicate the feed, or correct the existing record instead of re-sending a conflicting one.",
+   "owner": "client-data"
+  },
+  {
+   "id": "uom-duplicate-code",
+   "template": "There's already a record with the same value for either the UOM_CODE attribute or the UNIT_OF_MEASURE attribute.",
+   "match_norm": "theresalreadyarecordwiththesamevalueforeithertheuomcode",
+   "capture": null,
+   "meaning": "Two UOM definitions collide on either the code or the unit-of-measure name.",
+   "root_causes": [
+    "The same UOM is defined twice with different spellings or classes.",
+    "UOM codes are case-sensitive, so '9l' and '9L' are separate codes that can collide on the name."
+   ],
+   "fix": "Remove the duplicate UOM definition so each code and each unit-of-measure name appears once.",
+   "owner": "client-data"
+  },
+  {
+   "id": "dup-key-attributes",
+   "template": "...the same combination of values for the key attributes {ATTRS}.",
+   "match_norm": "samecombinationofvaluesforthekeyattributes",
+   "capture": "key attributes (.+?)\\.",
+   "meaning": "Two rows in the feed carry the same key, so the load cannot tell which one to keep.",
+   "root_causes": [
+    "The extract joins to something that multiplies rows.",
+    "The same record is sent from more than one source."
+   ],
+   "fix": "Deduplicate on the named key attributes before loading.",
+   "owner": "client-data"
+  },
+  {
+   "id": "sourcing-allocation-exceeds",
+   "template": "Records with this combination of sourcing rule name, effective date, and rank exist in the planning tables. The total allocation percentages can't exceed {N}%.",
+   "match_norm": "totalallocationpercentagescantexceed",
+   "capture": null,
+   "meaning": "The allocation percentages across the sources at one rank of a sourcing rule add to more than 100% for the same effective date.",
+   "root_causes": [
+    "A source was added to an existing rank without reducing the others.",
+    "Overlapping effective dates make two versions of the rule apply at once."
+   ],
+   "fix": "Make the allocation percentages at each rank and effective date total 100%, and check for overlapping effective-date ranges.",
+   "owner": "client-data"
+  }
+ ]
+}

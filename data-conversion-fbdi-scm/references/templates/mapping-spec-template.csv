@@ -1,0 +1,8 @@
+Target Column,Required (Y/Conditional/Optional),Condition (if Conditional),Source Table.Column,Transformation,Crosswalk Name,Default Value,Sample Value,Notes
+INVOICE_ID,Y,,LEGACY_AP.invoice_key,use as unique key; text,,,,ties header to lines
+INVOICE_NUM,Conditional,multiple invoices per supplier,LEGACY_AP.inv_no,trim,,,,unique per supplier
+VENDOR_NUM,Y,at least one supplier id,LEGACY_AP.vendor_code,crosswalk to Fusion supplier,XW_VENDOR,,,parent must be loaded first
+INVOICE_AMOUNT,Y,,LEGACY_AP.gross_amt,2-dp; no separators,,,,within currency precision
+INVOICE_CURRENCY_CODE,Y,,LEGACY_AP.curr,crosswalk to ISO,XW_CURRENCY,USD,,
+EXCHANGE_RATE_TYPE,Conditional,foreign currency,constant,,,Corporate,,
+GL_DATE,Conditional,future period,LEGACY_AP.gl_date,YYYY/MM/DD,,,,period must be open

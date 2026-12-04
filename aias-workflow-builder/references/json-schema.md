@@ -55,7 +55,7 @@ Confirmed from real exports: `WMS_INVENTORY_EXPIRY_ASSISTANT_TEMPLATE` (LLM, SWI
   "MaximumInteractions": null,
   "StartAgentId": null,
   "agents": [], "agentMappings": [],
-  "partnerMetadata": { "Description": "...", "Name": "AscendralAI" }
+  "partnerMetadata": { "Description": "...", "Name": "Mitch Kunar" }
 }
 ```
 

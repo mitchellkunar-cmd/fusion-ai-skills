@@ -13,8 +13,8 @@
 ```bash
 cd <scratchpad>
 python parse_collection_log.py --log "C:\...\607830.log" --csv "C:\...\TransferOrder.csv" --outdir .
-python build_report_docx.py --outdir . --dest "C:\Users\mkunar\Downloads\Report.docx"
-python build_report_xlsx.py --outdir . --dest "C:\Users\mkunar\Downloads\Report.xlsx"
+python build_report_docx.py --outdir . --dest "%USERPROFILE%\Downloads\Report.docx"
+python build_report_xlsx.py --outdir . --dest "%USERPROFILE%\Downloads\Report.xlsx"
 ```
 - `--csv` is optional. Without it, the parser still classifies and counts errors by the primary key column; with it (and entity `TRANSFER_ORDERS`), it resolves true culprit orgs and adds item numbers.
 - The builders read `errors.json`/`meta.json` from `--outdir`.
